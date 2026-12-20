@@ -4,7 +4,9 @@
 
 P_Logic 是一个使用 Rust 编写的命题逻辑内核。项目已覆盖从线性符号、合式公式到证明核对的基础流程，并提供通用的递归结构 `Parts` 作为公式树、规则和证明的统一表示。
 
-> 项目仍处于早期开发阶段。当前证明检查完整支持公理和公式前提规则（如 MP）；子规则可以解析入库，但其在证明中的应用尚未开放。
+> 项目仍处于早期开发阶段。当前证明检查支持公理、公式前提规则（如 MP）及递归子推导收束；多假设候选的复杂回溯策略仍待完善。
+>
+> 当前版本：**0.1.0（尚未达到 1.0）**。下一次更新方向：**视觉方案**。
 
 ## 开发说明
 
@@ -59,6 +61,17 @@ cargo test --all-targets
 ```
 
 当前行为验证主要集中在 `src/main.rs` 的示例和断言中；`cargo test` 会构建并运行测试目标，独立 Rust 单元测试仍待补充。
+
+## 前端
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-pack
+wasm-pack build --target web --out-dir pkg --out-name p_logic
+python -m http.server 8000
+```
+
+然后访问 `http://127.0.0.1:8000/frontend/index.html`。前端资源位于 `frontend/assets`，包括预置教材、23 道习题和规则库。草稿使用 sessionStorage，完成证明与完成标记使用 localStorage。
 
 ## 表达式与公式
 
@@ -203,7 +216,7 @@ fn main() -> Result<(), String> {
 
 ## 当前边界与后续工作
 
-- 子规则支持规则库解析和 `check_Rule`，但不支持其在 `check_Proof` 中的应用。
+- 子推导支持沿引用递归展开、段内复核和 Γ 剥离；多假设、多候选的复杂回溯策略仍待完善。
 - 段推导引用格式和 Γ 上下文尚未实现。
 - 跨章节引用可见性尚未定义。
 - 受控定理库管理及证明通过后的自动入库尚未实现。

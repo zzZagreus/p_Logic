@@ -586,7 +586,10 @@ pub mod m_Proof{
     pub type RuleLibrary = HashMap<String,(String,Parts)>;
 
     #[derive(Debug, Clone, PartialEq, Eq)]
-    pub struct Proof(Parts);
+    pub struct Proof{
+        parts: Parts,
+        origins: Vec<Vec<Option<usize>>>,
+    }
 
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct Line(Parts);
@@ -595,7 +598,7 @@ pub mod m_Proof{
         type Target = Parts;
 
         fn deref(&self) -> &Self::Target{
-            &self.0
+            &self.parts
         }
     }
 
@@ -931,9 +934,11 @@ pub mod m_Proof{
 
             let mut bodies: Vec<String> = Vec::new();
             let mut resolved_Lines = Vec::new();
+            let mut origins = Vec::new();
             for (index,line) in text_Lines.into_iter().enumerate(){
                 let line_Number = index + 1;
                 let mut resolved = Vec::new();
+                let mut line_Origins = Vec::new();
                 if !line.citation.is_empty(){
                     for reference in split_Top_Level(&line.citation,',')?{
                         if reference.is_empty(){
@@ -944,6 +949,7 @@ pub mod m_Proof{
                                 return Err(format!("Proof line {line_Number}: invalid line reference {number}."));
                             }
                             resolved.push(bodies[number - 1].clone());
+                            line_Origins.push(Some(number));
                         }
                         else if let Some((text,_)) = library.get(&reference){
                             resolved.push(format!("({text})"));
@@ -959,6 +965,7 @@ pub mod m_Proof{
                     body: line.body,
                     citation: resolved.join(","),
                 });
+                origins.push(line_Origins);
             }
 
             let mut proof = Parts::new();
@@ -967,7 +974,7 @@ pub mod m_Proof{
                     .map_err(|error| format!("Proof line {}: {error}",index + 1))?;
                 proof.push(&Part::Part_as_Parts(line.0));
             }
-            Ok(Proof(proof))
+            Ok(Proof{parts: proof, origins})
         }
     }
 
@@ -1032,6 +1039,9 @@ pub mod m_Proof{
             }
         }
 
+        if !bind_check(conclusion(rule),body,&mut table){
+            return Err(String::from("Line Err: conclusion pattern does not match body."));
+        }
         let expected = substitute(conclusion(rule),&table)?;
         if &expected != body{
             return Err(String::from("Line Err: substituted conclusion differs from body."));
@@ -1039,14 +1049,225 @@ pub mod m_Proof{
         Ok(())
     }
 
-    pub fn check_Proof(proof: &Proof) -> Result<(), String>{
-        for (index,part) in proof.0.get(0..proof.0.len()).unwrap().iter().enumerate(){
-            let line = match part{
-                Part::Part_as_Parts(parts) => Line(parts.clone()),
-                _ => return Err(format!("Proof line {}: line must be Parts.",index + 1)),
+    struct Proof_Context<'a>{
+        lines: &'a Parts,
+        origins: &'a [Vec<Option<usize>>],
+    }
+
+    fn context_Line(context: &Proof_Context, index: usize) -> Result<Line, String>{
+        match context.lines.get(index){
+            Some(Part::Part_as_Parts(parts)) => Ok(Line(parts.clone())),
+            _ => Err(format!("Subproof Err: invalid proof line {}.",index + 1)),
+        }
+    }
+
+    fn derivation_Details(line: &Line) -> Result<(&Parts,&Parts,&Parts), String>{
+        if line.0.len() != 2{
+            return Err(String::from("Subproof Err: malformed line."));
+        }
+        let body = match line.0.get(0){
+            Some(Part::Part_as_Parts(parts)) => parts,
+            _ => return Err(String::from("Subproof Err: body must be Parts.")),
+        };
+        let citation = match line.0.get(1){
+            Some(Part::Part_as_Parts(parts)) => parts,
+            _ => return Err(String::from("Subproof Err: citation must be Parts.")),
+        };
+        if citation.len() == 0{
+            return Err(String::from("Subproof Err: cannot expand a premise line."));
+        }
+        if citation.len() != 2{
+            return Err(String::from("Subproof Err: malformed citation."));
+        }
+        let targets = match citation.get(0){
+            Some(Part::Part_as_Parts(parts)) => parts,
+            _ => return Err(String::from("Subproof Err: premise sequence must be Parts.")),
+        };
+        let rule = match citation.get(1){
+            Some(Part::Part_as_Parts(parts)) => parts,
+            _ => return Err(String::from("Subproof Err: terminal rule must be Parts.")),
+        };
+        check_Rule(rule)?;
+        Ok((body,targets,rule))
+    }
+
+    fn conclusion_Matches(
+        pattern: &Parts,
+        expected: &Parts,
+        table: &HashMap<Prop,Parts>,
+    ) -> bool{
+        substitute(pattern,table)
+            .map(|actual| &actual == expected)
+            .unwrap_or(false)
+    }
+
+    fn normalize_Assumptions(
+        pattern: &Parts,
+        segment: Parts,
+        table: &mut HashMap<Prop,Parts>,
+        conclusion_Pattern: &Parts,
+        expected: &Parts,
+    ) -> Result<Parts, String>{
+        let pattern_Premises = premises(pattern);
+        if pattern_Premises.len() != 1{
+            let mut trial = table.clone();
+            if bind_check(pattern,&segment,&mut trial)
+                && conclusion_Matches(conclusion_Pattern,expected,&trial)
+            {
+                *table = trial;
+                return Ok(segment);
+            }
+            return Err(String::from("Subproof Err: segment does not match the subrule."));
+        }
+
+        let segment_Premises = premises(&segment);
+        for candidate in segment_Premises.get(0..segment_Premises.len()).unwrap(){
+            let mut assumptions = Parts::new();
+            assumptions.push(candidate);
+            let mut normalized = Parts::new();
+            normalized.push(&Part::Part_as_Parts(assumptions));
+            normalized.push(&Part::Part_as_Parts(conclusion(&segment).clone()));
+
+            let mut trial = table.clone();
+            if bind_check(pattern,&normalized,&mut trial)
+                && conclusion_Matches(conclusion_Pattern,expected,&trial)
+            {
+                *table = trial;
+                return Ok(normalized);
+            }
+        }
+        Err(String::from("Subproof Err: no hypothesis candidate matches."))
+    }
+
+    fn normalize_Derivation(
+        pattern: &Parts,
+        line_Index: usize,
+        context: &Proof_Context,
+        table: &mut HashMap<Prop,Parts>,
+        conclusion_Pattern: &Parts,
+        expected: &Parts,
+    ) -> Result<Parts, String>{
+        check_At(context,line_Index)
+            .map_err(|error| format!("Subproof Err: invalid segment: {error}"))?;
+        let line = context_Line(context,line_Index)?;
+        let (body,targets,rule) = derivation_Details(&line)?;
+        let line_Premises = premises(rule);
+        if targets.len() != line_Premises.len(){
+            return Err(String::from("Subproof Err: premise count mismatch in segment."));
+        }
+
+        let mut working = table.clone();
+        let mut direct_Premises = Parts::new();
+        for (index,pattern_Part) in line_Premises.get(0..line_Premises.len()).unwrap().iter().enumerate(){
+            let nested_Pattern = match pattern_Part{
+                Part::Part_as_Parts(parts) => parts,
+                _ => return Err(String::from("Subproof Err: invalid nested premise.")),
             };
-            check_Line(&line)
-                .map_err(|error| format!("Proof line {}: {error}",index + 1))?;
+            if check_Layer(nested_Pattern).is_ok(){
+                direct_Premises.push(&targets[index]);
+            }
+            else{
+                let origin = context.origins.get(line_Index)
+                    .and_then(|origins| origins.get(index))
+                    .and_then(|origin| *origin)
+                    .ok_or_else(|| String::from("Subproof Err: missing line provenance."))?;
+                let nested = normalize_Derivation(
+                    nested_Pattern,
+                    origin - 1,
+                    context,
+                    &mut working,
+                    conclusion_Pattern,
+                    expected,
+                )?;
+                direct_Premises.push(&Part::Part_as_Parts(nested));
+            }
+        }
+
+        let mut segment = Parts::new();
+        segment.push(&Part::Part_as_Parts(direct_Premises));
+        segment.push(&Part::Part_as_Parts(body.clone()));
+        let normalized = normalize_Assumptions(
+            pattern,
+            segment,
+            &mut working,
+            conclusion_Pattern,
+            expected,
+        )?;
+        *table = working;
+        Ok(normalized)
+    }
+
+    fn check_Subproof_Line(
+        line: &Line,
+        line_Index: usize,
+        context: &Proof_Context,
+    ) -> Result<(), String>{
+        let (body,targets,rule) = derivation_Details(line)?;
+        let rule_Premises = premises(rule);
+        if targets.len() != rule_Premises.len(){
+            return Err(String::from("Line Err: premise count mismatch."));
+        }
+
+        let mut table = HashMap::new();
+        for (index,pattern_Part) in rule_Premises.get(0..rule_Premises.len()).unwrap().iter().enumerate(){
+            let pattern = match pattern_Part{
+                Part::Part_as_Parts(parts) => parts,
+                _ => return Err(String::from("Line Err: invalid rule premise.")),
+            };
+            let target = match &targets[index]{
+                Part::Part_as_Parts(parts) => parts,
+                _ => return Err(String::from("Line Err: invalid cited premise.")),
+            };
+            if check_Layer(pattern).is_ok(){
+                if !bind_check(pattern,target,&mut table){
+                    return Err(String::from("Line Err: premise binding failed."));
+                }
+            }
+            else{
+                let origin = context.origins.get(line_Index)
+                    .and_then(|origins| origins.get(index))
+                    .and_then(|origin| *origin)
+                    .ok_or_else(|| String::from("Subproof Err: missing line provenance."))?;
+                normalize_Derivation(
+                    pattern,
+                    origin - 1,
+                    context,
+                    &mut table,
+                    conclusion(rule),
+                    body,
+                )?;
+            }
+        }
+
+        if !bind_check(conclusion(rule),body,&mut table){
+            return Err(String::from("Line Err: conclusion pattern does not match body."));
+        }
+        let expected = substitute(conclusion(rule),&table)?;
+        if &expected != body{
+            return Err(String::from("Line Err: substituted conclusion differs from body."));
+        }
+        Ok(())
+    }
+
+    fn check_At(context: &Proof_Context, index: usize) -> Result<(), String>{
+        let line = context_Line(context,index)?;
+        match check_Line(&line){
+            Ok(()) => Ok(()),
+            Err(error) if error.contains("subrule application") => {
+                check_Subproof_Line(&line,index,context)
+                    .map_err(|subproof_Error| format!("Proof line {}: {subproof_Error}",index + 1))
+            },
+            Err(error) => Err(format!("Proof line {}: {error}",index + 1)),
+        }
+    }
+
+    pub fn check_Proof(proof: &Proof) -> Result<(), String>{
+        let context = Proof_Context{
+            lines: &proof.parts,
+            origins: &proof.origins,
+        };
+        for index in 0..proof.parts.len(){
+            check_At(&context,index)?;
         }
         Ok(())
     }
@@ -1224,3 +1445,53 @@ fn main(){
     // Test
 }
 */
+
+#[cfg(target_arch = "wasm32")]
+mod wasm_Api{
+    use crate::m_Proof::{check_Proof,parse_Rule_Library,Proof,RuleLibrary};
+    use std::sync::{Mutex,OnceLock};
+    use wasm_bindgen::prelude::*;
+
+    static LIBRARY: OnceLock<Mutex<Option<RuleLibrary>>> = OnceLock::new();
+
+    fn library() -> &'static Mutex<Option<RuleLibrary>>{
+        LIBRARY.get_or_init(|| Mutex::new(None))
+    }
+
+    #[wasm_bindgen]
+    pub fn load_library(txt: &str) -> String{
+        match parse_Rule_Library(txt){
+            Ok(loaded) => {
+                let count = loaded.len();
+                match library().lock(){
+                    Ok(mut library) => {
+                        *library = Some(loaded);
+                        count.to_string()
+                    },
+                    Err(_) => String::from("规则库状态锁定失败。"),
+                }
+            },
+            Err(error) => error,
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn check_proof(text: &str) -> String{
+        let library = match library().lock(){
+            Ok(library) => library,
+            Err(_) => return String::from("规则库状态锁定失败。"),
+        };
+        let library = match library.as_ref(){
+            Some(library) => library,
+            None => return String::from("规则库尚未加载。"),
+        };
+
+        match Proof::from_String(text,library){
+            Ok(proof) => match check_Proof(&proof){
+                Ok(()) => String::from("证明成立"),
+                Err(error) => error,
+            },
+            Err(error) => error,
+        }
+    }
+}// Written by K3.1Pro

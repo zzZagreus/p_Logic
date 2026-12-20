@@ -639,13 +639,70 @@ fn main() -> Result<(), String> {
     assert!(Proof::from_String("p→",&rule_Library).is_err());
     println!("Test: Proof rejects unknown rules, forward references and invalid formulas: passed");
 
-    let subrule_Application_Proof = Proof::from_String(
-        "p\np→q | 1,→I",
+    let subproof_Library = parse_Rule_Library(
+        &format!("{rule_Library_Text}\n\n[Id]\nA ⊢ A")
+    )?;
+    let valid_Subproof = Proof::from_String(
+        "p\np | 1,Id\np→p | 2,→I",
+        &subproof_Library
+    )?;
+    check_Proof(&valid_Subproof)?;
+    println!("Test: check_Proof closes a real →I subproof: passed");
+
+    let gamma_Library = parse_Rule_Library(
+        &format!("{rule_Library_Text}\n\n[Id2]\nC, A ⊢ A")
+    )?;
+    let gamma_Subproof = Proof::from_String(
+        "C\nA\nA | 1,2,Id2\nA→A | 3,→I",
+        &gamma_Library
+    )?;
+    check_Proof(&gamma_Subproof)?;
+    println!("Test: subproof normalization strips Γ and tries hypothesis candidates: passed");
+
+    let invalid_Subproof = Proof::from_String(
+        "p\np→(q→p) | 1,→I",
         &rule_Library
     )?;
-    let subrule_Error = check_Proof(&subrule_Application_Proof).unwrap_err();
-    println!("Test: subrule application remains deferred: {subrule_Error}");
-    assert!(subrule_Error.contains("not supported"));
+    let subrule_Error = check_Proof(&invalid_Subproof).unwrap_err();
+    println!("Test: subproof cannot expand a premise line: {subrule_Error}");
+    assert!(subrule_Error.contains("Subproof Err"));
+
+    let section11_Library = parse_Rule_Library(include_str!("../frontend/assets/rules.txt"))?;
+    assert_eq!(section11_Library.len(),24);
+    for (id,(_,rule)) in &section11_Library{
+        check_Rule(rule).map_err(|error| format!("§11 rule [{id}]: {error}"))?;
+    }
+    println!("Test: §11 rules.txt parses and checks all 24 entries: passed");
+
+    let formula_Rule_Proofs = [
+        ("MP","p\np→q\nq | 2,1,MP"),
+        ("后件律","p\nq→p | 1,后件律"),
+        ("否前律","¬p\np→q | 1,否前律"),
+        ("双否消","¬(¬p)\np | 1,双否消"),
+        ("双否引","p\n¬(¬p) | 1,双否引"),
+        ("传递","p→q\nq→r\np→r | 1,2,传递"),
+        ("分配","p→(q→r)\np→q\np→r | 1,2,分配"),
+        ("换位","p→q\n(¬q)→(¬p) | 1,换位"),
+        ("Ax1","p→(q→p) | Ax1"),
+        ("Ax2","(p→(q→r))→((p→q)→(p→r)) | Ax2"),
+        ("Ax3","((¬p)→(¬q))→(q→p) | Ax3"),
+        ("定理 11.2[1]","p\n¬p\nq | 1,2,定理 11.2[1]"),
+        ("定理 11.2[3]","p\n(¬p)→q | 1,定理 11.2[3]"),
+        ("定理 11.3[1]","p→q\n¬q\n¬p | 1,2,定理 11.3[1]"),
+        ("定理 11.3[2]","p→(¬q)\nq\n¬p | 1,2,定理 11.3[2]"),
+        ("定理 11.3[3]","(¬p)→q\n¬q\np | 1,2,定理 11.3[3]"),
+        ("定理 11.3[4]","(¬p)→(¬q)\nq\np | 1,2,定理 11.3[4]"),
+        ("定理 11.4[1]","(¬p)→p\np | 1,定理 11.4[1]"),
+        ("定理 11.4[2]","p→q\np→(¬q)\n¬p | 1,2,定理 11.4[2]"),
+        ("定理 11.4[3]","¬(p→q)\np | 1,定理 11.4[3]"),
+        ("定理 11.4[4]","¬(p→q)\n¬q | 1,定理 11.4[4]"),
+    ];
+    for (id,text) in formula_Rule_Proofs{
+        let proof = Proof::from_String(text,&section11_Library)
+            .map_err(|error| format!("Positive proof [{id}]: {error}"))?;
+        check_Proof(&proof).map_err(|error| format!("Positive proof [{id}]: {error}"))?;
+        println!("Test: formula rule {id} positive proof: passed");
+    }
     // Written by K3.1Pro
     // #endregion
 

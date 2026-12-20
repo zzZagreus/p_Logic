@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>P_Logic · 数理逻辑证明工作台</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <p class="eyebrow">P_LOGIC WORKSPACE</p>
+      <h1>数理逻辑证明工作台</h1>
+    </div>
+    <p class="storage-note">进度保存在本浏览器中</p>
+  </header>
+
+  <main class="workspace" id="workspace">
+    <section class="book-pane" id="book-pane" aria-label="教材阅读器">
+      <div class="pane-toolbar book-toolbar">
+        <div>
+          <span class="toolbar-kicker">教材阅读器</span>
+          <strong>数理逻辑基础（上册）</strong>
+        </div>
+        <form class="page-form" id="page-form">
+          <label for="page-input">页码</label>
+          <input id="page-input" type="number" min="1" max="77" value="1">
+          <button type="submit" class="button button-secondary">跳转</button>
+        </form>
+      </div>
+      <iframe
+        id="textbook-frame"
+        class="textbook-frame"
+        src="assets/textbook.pdf#page=1&zoom=page-width"
+        title="数理逻辑基础教材"
+      ></iframe>
+    </section>
+
+    <div class="splitter" id="splitter" role="separator" aria-label="拖动调整双栏比例" aria-orientation="vertical" tabindex="0"></div>
+
+    <section class="work-pane" id="work-pane" aria-label="操作区">
+      <div class="pane-toolbar work-toolbar">
+        <button id="catalog-button" class="button button-quiet" hidden>返回习题目录</button>
+        <div id="work-heading">
+          <span class="toolbar-kicker">提取文档</span>
+          <strong>名词、规则与习题目录</strong>
+        </div>
+        <button id="fullscreen-button" class="button button-secondary">操作区全屏</button>
+      </div>
+
+      <div id="wasm-status" class="wasm-status" role="status">正在加载证明内核…</div>
+
+      <div class="catalog-view view" id="catalog-view">
+        <section class="intro-grid">
+          <article class="intro-card">
+            <span class="section-label">名词</span>
+            <h2>从公式到证明</h2>
+            <p>正文书写命题公式；引用引用前行与规则。无引用的行是本题前提。</p>
+          </article>
+          <article class="intro-card">
+            <span class="section-label">规则说明</span>
+            <h2>让内核核对每一步</h2>
+            <p>点击条目可插入编号。只有内核确认全部推导成立，习题才会标记完成。</p>
+          </article>
+        </section>
+
+        <section class="rules-overview">
+          <div class="section-heading">
+            <div>
+              <span class="section-label">LIBRARY</span>
+              <h2>预置条目</h2>
+            </div>
+            <span id="rule-count" class="count-badge"></span>
+          </div>
+          <div id="catalog-rules" class="catalog-rules"></div>
+        </section>
+
+        <section class="exercise-catalog">
+          <div class="section-heading">
+            <div>
+              <span class="section-label">EXERCISES</span>
+              <h2>第 11 节习题</h2>
+            </div>
+            <span id="exercise-progress" class="progress-label"></span>
+          </div>
+          <div id="exercise-groups"></div>
+        </section>
+      </div>
+
+      <div class="pad-view view" id="pad-view" hidden>
+        <section class="question-card">
+          <div class="question-heading">
+            <div>
+              <span class="section-label">当前习题</span>
+              <h2 id="pad-exercise-id"></h2>
+            </div>
+            <button id="pad-page-button" class="button button-secondary">查看教材对应页</button>
+          </div>
+          <div class="question-formula">
+            <div><span>前提</span><p id="pad-premises"></p></div>
+            <div><span>结论</span><p id="pad-conclusion"></p></div>
+          </div>
+        </section>
+
+        <section class="available-rules-card">
+          <div class="section-heading compact">
+            <h3>可用条目</h3>
+            <span>点击插入到引用栏</span>
+          </div>
+          <div id="pad-rules" class="rule-chips"></div>
+        </section>
+
+        <section class="proof-editor">
+          <div class="proof-header">
+            <span class="line-column-title">行</span>
+            <span>正文（公式）</span>
+            <span>引用（行号、规则编号）</span>
+            <span></span>
+          </div>
+          <div id="proof-lines" class="proof-lines"></div>
+          <div class="editor-actions">
+            <button id="add-line-button" class="button button-quiet">添加一行</button>
+            <button id="check-button" class="button button-primary" disabled>Check</button>
+          </div>
+          <div id="proof-status" class="proof-status" role="status" aria-live="polite"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

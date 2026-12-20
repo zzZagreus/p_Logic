@@ -4,7 +4,9 @@
 
 P_Logic is a propositional logic kernel written in Rust. It covers the foundational pipeline from linear symbols and well-formed formulas to proof checking, using the generic recursive `Parts` structure for formula trees, rules, and proofs.
 
-> The project is still at an early stage. Proof checking currently supports axioms and rules with formula premises, such as MP. Subrules can be parsed into the rule library, but their application in proofs is not supported yet.
+> The project is still at an early stage. Proof checking supports axioms, formula-premise rules such as MP, and recursive subproof discharge. Complex backtracking for multiple hypothesis candidates is still under development.
+>
+> Current version: **0.1.0 (not 1.0 yet)**. Next update direction: **visual design**.
 
 ## Development Notes
 
@@ -59,6 +61,17 @@ cargo test --all-targets
 ```
 
 Behavioral verification currently lives primarily in examples and assertions in `src/main.rs`. `cargo test` builds and runs the test targets; standalone Rust unit tests are still to be added.
+
+## Frontend
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-pack
+wasm-pack build --target web --out-dir pkg --out-name p_logic
+python -m http.server 8000
+```
+
+Open `http://127.0.0.1:8000/frontend/index.html`. Frontend assets in `frontend/assets` include the supplied textbook, 23 exercises, and the rule library. Drafts use sessionStorage; completed proofs and completion marks use localStorage.
 
 ## Expressions and Formulas
 
@@ -203,7 +216,7 @@ Failures are returned through `Result`; proof parsing and checking errors includ
 
 ## Current Limits and Future Work
 
-- Subrules are supported by library parsing and `check_Rule`, but not by `check_Proof` application.
+- Subproofs support recursive reference expansion, segment rechecking, and Γ removal; complex backtracking across multiple hypotheses and candidates remains under development.
 - Derivation-segment citations and Γ contexts are not implemented.
 - Cross-chapter reference visibility is not defined.
 - Controlled theorem-library management and automatic insertion after proof validation are not implemented.
