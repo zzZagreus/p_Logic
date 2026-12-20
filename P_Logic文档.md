@@ -2,201 +2,226 @@
 
 **[English](README.en.md) | 简体中文**
 
-P_Logic 是一个使用 Rust 编写的命题逻辑项目。当前实现了命题符号、逻辑项和线性表达式的基础数据结构，以及创建、读取、修改和格式化显示等操作。
+P_Logic 是一个使用 Rust 编写的命题逻辑内核。项目已覆盖从线性符号、合式公式到证明核对的基础流程，并提供通用的递归结构 `Parts` 作为公式树、规则和证明的统一表示。
 
-> 项目处于早期开发阶段。当前 `Expression` 是有序的符号容器，不会检查表达式是否为合式公式；字符串解析、公式检查和证明检查尚未实现。
+> 项目仍处于早期开发阶段。当前证明检查完整支持公理和公式前提规则（如 MP）；子规则可以解析入库，但其在证明中的应用尚未开放。
 
 ## 开发说明
 
-本项目由用户主导开发，由 **Kimi K3.1Pro** 辅助完成。AI 负责重复性代码，以及所采用模式已在项目中出现过的代码；**核心函数的工作流均由用户本人实现**。
+本项目由用户主导开发，由 **Kimi K3.1Pro** 辅助完成。AI 负责重复性代码，以及所采用模式已在项目中出现过的代码；**核心函数的工作流均由用户本人实现**。完全由 AI 代工的函数或独立代码块会标注 `Written by K3.1Pro`。
 
 ## 当前功能
 
-- 使用 `Letter` 表示 `A`～`Z` 和 `a`～`z`，大小写字母是不同变体。
-- 使用 `Prop` 表示带可选非负整数下标的原子命题，例如 `A`、`a_1`。
-- 使用 `Item` 表示原子命题、否定号、蕴含号和括号。
-- 使用 `Expression` 按顺序保存 `Item`。
-- 支持安全读取、索引读取、切片读取和表达式内容替换。
-- 将表达式格式化为字符串，例如 `A→B_1`、`(¬a)`。
-- 不依赖第三方 Rust crate。
+- 命题字母、可选下标、否定、蕴含和括号的数据表示。
+- 有序 `Expression` 的创建、随机生成、读取、修改和显示。
+- 使用 `from_String()` 解析表达式文本。
+- 使用 `check_Formula()` 验证合式公式，同时生成线性表示和树表示。
+- 通用递归 `Parts` 的读取、压缩、展开、层数统计和浅层/深层匹配。
+- TXT 规则库解析，支持公理、公式前提和递归子规则。
+- Proof / Line 文本解析、前行引用和规则编号引用。
+- 使用共享绑定表完成前提匹配、模式替换和结论核对。
+- 公理及公式前提规则的完整证明检查。
 
-## 数据模型
-
-原子命题按照以下层次组装：
+## 模块结构
 
 ```text
-Letter → Prop → Item::Atom → Expression
+m_Item      —— Letter / Prop / Item
+m_Parts     —— Part / Parts，通用递归结构，不含文法知识
+m_Formula   —— Expression / Formula / check_Layer / check_Formula
+m_Proof     —— 规则库、Proof / Line、绑定、替换与证明核对
 ```
 
-否定号、蕴含号和括号也分别表示为独立的 `Item`，因此一个 `Expression` 可以包含任意有序的 `Item` 序列。
+依赖关系保持单向：
 
-### `Letter`
+```text
+m_Item ← m_Parts ← m_Formula ← m_Proof
+```
 
-`Letter` 包含 52 个英文字母变体。使用 `Letter::from_char()` 创建：
+常用导入：
 
 ```rust
-let letter = p_Logic::m_Item::Letter::from_char('A')?;
+use p_Logic::m_Formula::Expression;
+use p_Logic::m_Parts::{Part, Parts};
+use p_Logic::m_Proof::{check_Proof, parse_Rule_Library, Proof};
 ```
-
-非英文字母会返回 `Err`。该接口的返回类型为 `Result<Letter, String>`。
-
-### `Prop`
-
-`Prop` 由以下两部分组成：
-
-- `letter`：一个 `Letter`。
-- `subscript`：一个 `Option<usize>`；`Some(n)` 表示下标，`None` 表示无下标。
-
-字段为私有字段，通过 `Prop::set()` 创建，通过 `letter()` 和 `subscript()` 读取。当前没有修改已有 `Prop` 的接口。
-
-### `Item`
-
-| 变体 | 含义 | 显示形式 |
-|---|---|---|
-| `Atom(Prop)` | 原子命题 | 字母及可选下标 |
-| `Neg` | 否定 | `¬` |
-| `Arrow` | 蕴含 | `→` |
-| `LeftB` | 左括号 | `(` |
-| `RightB` | 右括号 | `)` |
-
-可以使用枚举变体直接构造，也可以使用 `Item::new_Atom()`、`Item::new_Neg()` 等构造函数。对应的 `is_Atom()`、`is_Neg()` 等方法用于判断类型。
-
-### `Expression`
-
-`Expression` 内部保存 `Vec<Item>`，并提供：
-
-- `new()`：创建空表达式。
-- `set(Vec<Item>)`：从已有的项序列创建表达式。
-- `push(&Item)`：在末尾添加一项。
-- `len()`、`is_empty()`：查询长度和空状态。
-- `get()`：安全读取元素或切片，失败时返回 `None`。
-- `as_slice()`：读取完整切片。
-- `display()`：转换为逻辑符号字符串。
-- `Index`、`IndexMut`：使用 `[]` 读取或修改元素及切片。
-
-`Expression` **只负责保存顺序，不负责验证语法**。例如 `A→B` 和 `¬→B` 都可以被保存和显示。
 
 ## 环境要求
 
-- 支持 Rust 2024 edition 的 Rust 工具链（Rust 1.85 或更新版本）。
-- Cargo 随标准 Rust 工具链一同安装。
+- Rust 1.85 或更新版本，支持 Rust 2024 edition。
+- Cargo。
+- 当前第三方依赖：`rand = "0.9"`，用于随机表达式生成。
 
-## 运行项目
-
-进入项目目录后，运行当前 `src/main.rs` 中的演示：
+## 构建与运行
 
 ```bash
 cargo run
-```
-
-编译并运行测试目标：
-
-```bash
 cargo test --all-targets
 ```
 
-目前测试命令可以成功执行，但项目中尚未编写自动化测试用例。
+当前行为验证主要集中在 `src/main.rs` 的示例和断言中；`cargo test` 会构建并运行测试目标，独立 Rust 单元测试仍待补充。
 
-## 使用示例
+## 表达式与公式
 
-下面的完整示例展示当前公开 API 的基本用法：
+`Expression` 是有序的 `Vec<Item>` 包装，本身不保证内容合法。合式公式由 `check_Formula()` 检查。
 
 ```rust
-use p_Logic::m_Expression::Expression;
-use p_Logic::m_Item::{Item, Letter, Prop};
+use p_Logic::m_Formula::Expression;
 
 fn main() -> Result<(), String> {
-    let a = Prop::set(&Letter::from_char('A')?, None);
-    let b1 = Prop::set(&Letter::from_char('B')?, Some(1));
+    let expression = Expression::from_String(&"¬(p→q)".to_string())?;
+    let formula = expression.check_Formula()?;
 
-    let expression = Expression::set(vec![
-        Item::new_Atom(&a),
-        Item::new_Arrow(),
-        Item::new_Atom(&b1),
-    ]);
-
-    println!("{}", expression.display());
+    assert_eq!(formula.display(), "¬(p→q)");
+    let tree = formula.to_Parts();
+    assert!(tree.len() > 0);
     Ok(())
 }
 ```
 
-输出：
+`Formula` 私有保存：
 
 ```text
-A→B_1
+expr: Expression  —— 表面线性形式
+tree: Parts       —— 已验证的树形结构
 ```
 
-## 读取与修改表达式
+它通过只读 `Deref` 使用 `Expression` 的 `len/get/as_slice/display/Index` 等操作，没有 `DerefMut`，也不会开放修改接口。`to_Parts()` 返回内部树的独立克隆。
 
-### 安全读取
+有效示例：
+
+```text
+p
+¬p
+p→q
+((p→q)→r)
+¬(p→q)
+```
+
+无效示例：
+
+```text
+空字符串
+(¬p
+¬p)
+C(¬p)
+(p)
+()
+AB
+```
+
+## Parts
+
+`Part` 是递归枚举：
+
+```text
+Part_as_Item(Item)
+Part_as_Parts(Parts)
+```
+
+主要操作包括：
+
+- `new / len / push / extend`
+- 泛型只读 `get` 与 `Index`
+- `expand`：返回完全展开的新结构，不修改原结构
+- `count_layer / part_layers`
+- `zip(start, end)`：以半开区间选择至少两个直接成员，返回压缩后的新 `Parts`
+- `shallow_match`：只比较当前层骨架
+- `deep_match`：递归比较整树骨架，Atom 不看字母和下标，不做变量绑定
+
+## 规则库
+
+规则库使用一个 TXT 文档作为事实来源。条目以 `[编号]` 开始，空行分隔：
+
+```text
+[MP]
+A, A→B ⊢ B
+
+[Ax1]
+⊢ A→(B→A)
+
+[→I]
+(A ⊢ B) ⊢ A→B
+```
+
+规则语法：
+
+```text
+规则 = 前提1, 前提2, ... ⊢ 结论
+前提 = 公式 | (子规则)
+公理 = ⊢ 公式
+```
+
+解析规则库：
 
 ```rust
-let first = expression.get(0);       // Option<&Item>
-let slice = expression.get(0..2);    // Option<&[Item]>
-let all = expression.as_slice();     // &[Item]
+let library = parse_Rule_Library(rule_text)?;
 ```
 
-区间采用 `start..end`，不包含 `end`。下标或区间无效时，`get()` 返回 `None`。
+每个公式都会经过 `from_String + check_Formula`，每条规则还会经过 `check_Rule`。子规则可以任意递归嵌套并入库。
 
-### 索引读取
+## 证明文本与核对
+
+文本约定：
+
+- 换行分隔证明行。
+- `|` 分隔正文与引用。
+- 英文逗号分隔引用条目。
+- 行号从 `1` 开始，只能引用当前行之前的行。
+- 无引用行视为前提行。
+
+下面的证明使用 MP：
+
+```text
+p
+p→q
+q | 1,2,MP
+```
+
+完整核对示例：
 
 ```rust
-let first = &expression[0];
-let slice = &expression[0..2];
+use p_Logic::m_Proof::{check_Proof, parse_Rule_Library, Proof};
+
+fn main() -> Result<(), String> {
+    let library = parse_Rule_Library("[MP]\nA, A→B ⊢ B")?;
+    let proof = Proof::from_String("p\np→q\nq | 1,2,MP", &library)?;
+    check_Proof(&proof)?;
+    Ok(())
+}
 ```
 
-`[]` 与 Rust 切片的索引行为一致，越界时会 panic。位置不确定时应优先使用 `get()`。
+核对过程包括：
 
-### 添加与替换
+1. 兑现前行和规则编号引用。
+2. 对正文、引用前提和规则公式执行双重验证。
+3. 每行新建绑定表，按顺序核对全部前提。
+4. 同一变量多次出现时必须保持一致。
+5. 使用 `substitute` 替换结论模式，并与本行正文进行 `==` 比较。
+6. 空前提公理先以结论模式对正文建立绑定表，再执行替换核对。
 
-```rust
-let mut expression = Expression::new();
-expression.push(&Item::new_Neg());
-expression.push(&Item::new_Atom(&a));
-expression[0] = Item::new_LeftB();
-```
+错误通过 `Result` 返回；证明解析和核对错误会附带行号。
 
-也可以通过切片替换一段长度相同的内容：
+## 当前边界与后续工作
 
-```rust
-let mut expression = Expression::set(vec![
-    Item::new_Atom(&a),
-    Item::Arrow,
-    Item::new_Atom(&b1),
-]);
+- 子规则支持规则库解析和 `check_Rule`，但不支持其在 `check_Proof` 中的应用。
+- 段推导引用格式和 Γ 上下文尚未实现。
+- 跨章节引用可见性尚未定义。
+- 受控定理库管理及证明通过后的自动入库尚未实现。
+- 波兰表示转换尚未实现。
+- 更详细的 `first_mismatch` 诊断接口尚未实现。
 
-expression[0..3].copy_from_slice(&[
-    Item::new_Atom(&b1),
-    Item::Arrow,
-    Item::new_Atom(&a),
-]);
-
-assert_eq!(expression.display(), "B_1→A");
-```
-
-`copy_from_slice()` 要求两侧长度一致，否则会 panic；它不会增加或删除元素。
+接口名称和行为仍可能在早期开发过程中调整。
 
 ## 项目结构
 
 ```text
 p_Logic/
-├── Cargo.toml          # 包信息与依赖配置
-├── Cargo.lock          # Cargo 锁文件
+├── Cargo.toml
+├── Cargo.lock
 ├── src/
-│   ├── lib.rs          # 核心数据结构与接口
-│   └── main.rs         # 当前 API 的演示程序
+│   ├── lib.rs          # 各模块及核心实现
+│   └── main.rs         # 示例与行为断言
 ├── README.md           # 中文说明
 ├── README.en.md        # English documentation
-└── P_Logic文档.md      # 早期项目说明
+└── P_Logic文档.md      # 与中文 README 同步
 ```
-
-## 后续规划
-
-源码注释中包含以下开发方向，它们目前均不是可用功能：
-
-- 字符串到 `Expression` 的解析。
-- 使用 `check_Formula()` 检查合式公式。
-- 转换为波兰表示。
-- 证明行、引用与证明检查。
-
-接口名称和行为可能在早期开发过程中调整。

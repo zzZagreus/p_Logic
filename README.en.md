@@ -2,201 +2,226 @@
 
 **English | [简体中文](README.md)**
 
-P_Logic is a propositional logic project written in Rust. It currently provides foundational data types for proposition symbols, logical items, and linear expressions, together with operations for construction, access, mutation, and formatted display.
+P_Logic is a propositional logic kernel written in Rust. It covers the foundational pipeline from linear symbols and well-formed formulas to proof checking, using the generic recursive `Parts` structure for formula trees, rules, and proofs.
 
-> This project is at an early stage of development. `Expression` is currently an ordered symbol container and does not check whether its contents form a well-formed formula. String parsing, formula validation, and proof checking are not implemented yet.
+> The project is still at an early stage. Proof checking currently supports axioms and rules with formula premises, such as MP. Subrules can be parsed into the rule library, but their application in proofs is not supported yet.
 
 ## Development Notes
 
-This project is led by the project author and developed with assistance from **Kimi K3.1Pro**. AI handles repetitive code and code whose pattern has already appeared in the project. **All core function workflows are implemented by the project author.**
+This project is led by the project author and developed with assistance from **Kimi K3.1Pro**. AI handles repetitive code and code whose pattern has already appeared in the project. **All core function workflows are implemented by the project author.** Functions or independent blocks written entirely by AI are marked `Written by K3.1Pro`.
 
 ## Current Features
 
-- Represents `A`–`Z` and `a`–`z` with `Letter`; uppercase and lowercase letters are distinct variants.
-- Represents atomic propositions with optional non-negative integer subscripts using `Prop`, such as `A` and `a_1`.
-- Represents atomic propositions, negation, implication, and parentheses with `Item`.
-- Stores `Item` values in order with `Expression`.
-- Supports checked access, indexing, slicing, and replacement of expression contents.
-- Formats expressions as strings such as `A→B_1` and `(¬a)`.
-- Has no third-party Rust crate dependencies.
+- Represent proposition letters, optional subscripts, negation, implication, and parentheses.
+- Construct, randomly generate, read, modify, and display ordered `Expression` values.
+- Parse expression text with `from_String()`.
+- Validate well-formed formulas with `check_Formula()`, producing linear and tree representations together.
+- Read, zip, expand, measure, and match generic recursive `Parts` structures.
+- Parse TXT rule libraries containing axioms, formula premises, and recursive subrules.
+- Resolve previous-line and rule-ID references in Proof / Line text.
+- Match premises with a shared binding table, substitute patterns, and verify conclusions.
+- Check proofs using axioms and rules with formula premises.
 
-## Data Model
-
-Atomic propositions are assembled in the following hierarchy:
+## Module Structure
 
 ```text
-Letter → Prop → Item::Atom → Expression
+m_Item      —— Letter / Prop / Item
+m_Parts     —— Part / Parts; generic recursion without grammar knowledge
+m_Formula   —— Expression / Formula / check_Layer / check_Formula
+m_Proof     —— Rule libraries, Proof / Line, binding, substitution, and checking
 ```
 
-Negation, implication, and parentheses are also represented as individual `Item` values. An `Expression` can therefore contain any ordered sequence of `Item` values.
+Dependencies remain one-directional:
 
-### `Letter`
+```text
+m_Item ← m_Parts ← m_Formula ← m_Proof
+```
 
-`Letter` contains 52 variants for English letters. Create one with `Letter::from_char()`:
+Common imports:
 
 ```rust
-let letter = p_Logic::m_Item::Letter::from_char('A')?;
+use p_Logic::m_Formula::Expression;
+use p_Logic::m_Parts::{Part, Parts};
+use p_Logic::m_Proof::{check_Proof, parse_Rule_Library, Proof};
 ```
-
-Characters other than English letters return `Err`. The return type of this interface is `Result<Letter, String>`.
-
-### `Prop`
-
-A `Prop` consists of:
-
-- `letter`: a `Letter`.
-- `subscript`: an `Option<usize>`; `Some(n)` represents a subscript, while `None` represents no subscript.
-
-The fields are private. Use `Prop::set()` for construction and `letter()` and `subscript()` for access. There is currently no interface for mutating an existing `Prop`.
-
-### `Item`
-
-| Variant | Meaning | Display form |
-|---|---|---|
-| `Atom(Prop)` | Atomic proposition | Letter and optional subscript |
-| `Neg` | Negation | `¬` |
-| `Arrow` | Implication | `→` |
-| `LeftB` | Left parenthesis | `(` |
-| `RightB` | Right parenthesis | `)` |
-
-You can construct items directly through enum variants or with constructors such as `Item::new_Atom()` and `Item::new_Neg()`. Methods such as `is_Atom()` and `is_Neg()` check the item type.
-
-### `Expression`
-
-`Expression` wraps a `Vec<Item>` and provides:
-
-- `new()`: creates an empty expression.
-- `set(Vec<Item>)`: creates an expression from an existing sequence of items.
-- `push(&Item)`: appends one item.
-- `len()` and `is_empty()`: query the length and empty state.
-- `get()`: accesses an element or slice safely and returns `None` on failure.
-- `as_slice()`: accesses the complete slice.
-- `display()`: converts the expression to a string of logical symbols.
-- `Index` and `IndexMut`: reads or modifies elements and slices with `[]`.
-
-An `Expression` **preserves order but does not validate syntax**. Both `A→B` and `¬→B` can be stored and displayed.
 
 ## Requirements
 
-- A Rust toolchain with Rust 2024 edition support (Rust 1.85 or newer).
-- Cargo, which is included with the standard Rust toolchain.
+- Rust 1.85 or newer with Rust 2024 edition support.
+- Cargo.
+- Current third-party dependency: `rand = "0.9"` for random expression generation.
 
-## Running the Project
-
-From the project directory, run the demonstration currently contained in `src/main.rs`:
+## Build and Run
 
 ```bash
 cargo run
-```
-
-Build and run the test targets:
-
-```bash
 cargo test --all-targets
 ```
 
-The test command currently succeeds, but the project does not yet contain automated test cases.
+Behavioral verification currently lives primarily in examples and assertions in `src/main.rs`. `cargo test` builds and runs the test targets; standalone Rust unit tests are still to be added.
 
-## Usage Example
+## Expressions and Formulas
 
-The following complete example demonstrates basic use of the current public API:
+`Expression` wraps an ordered `Vec<Item>` and does not guarantee validity by itself. Use `check_Formula()` to validate a formula.
 
 ```rust
-use p_Logic::m_Expression::Expression;
-use p_Logic::m_Item::{Item, Letter, Prop};
+use p_Logic::m_Formula::Expression;
 
 fn main() -> Result<(), String> {
-    let a = Prop::set(&Letter::from_char('A')?, None);
-    let b1 = Prop::set(&Letter::from_char('B')?, Some(1));
+    let expression = Expression::from_String(&"¬(p→q)".to_string())?;
+    let formula = expression.check_Formula()?;
 
-    let expression = Expression::set(vec![
-        Item::new_Atom(&a),
-        Item::new_Arrow(),
-        Item::new_Atom(&b1),
-    ]);
-
-    println!("{}", expression.display());
+    assert_eq!(formula.display(), "¬(p→q)");
+    let tree = formula.to_Parts();
+    assert!(tree.len() > 0);
     Ok(())
 }
 ```
 
-Output:
+A `Formula` privately stores:
 
 ```text
-A→B_1
+expr: Expression  —— surface linear form
+tree: Parts       —— validated tree structure
 ```
 
-## Reading and Modifying Expressions
+Read-only `Deref` exposes operations such as `len/get/as_slice/display/Index`. `DerefMut` is not implemented. `to_Parts()` returns an independent clone of the stored tree.
 
-### Checked Access
+Valid examples:
+
+```text
+p
+¬p
+p→q
+((p→q)→r)
+¬(p→q)
+```
+
+Invalid examples:
+
+```text
+an empty string
+(¬p
+¬p)
+C(¬p)
+(p)
+()
+AB
+```
+
+## Parts
+
+`Part` is a recursive enum:
+
+```text
+Part_as_Item(Item)
+Part_as_Parts(Parts)
+```
+
+Main operations include:
+
+- `new / len / push / extend`
+- Generic checked `get` and read-only `Index`
+- `expand`, returning a fully flattened new structure without mutating the source
+- `count_layer / part_layers`
+- `zip(start, end)`, selecting at least two direct members in a half-open range and returning a new `Parts`
+- `shallow_match` for the current-level skeleton
+- `deep_match` for recursive whole-tree skeletons; Atom letters and subscripts are ignored, and no variable binding is performed
+
+## Rule Library
+
+A single TXT document is the source of truth. Entries start with `[ID]` and are separated by blank lines:
+
+```text
+[MP]
+A, A→B ⊢ B
+
+[Ax1]
+⊢ A→(B→A)
+
+[→I]
+(A ⊢ B) ⊢ A→B
+```
+
+Rule syntax:
+
+```text
+rule     = premise1, premise2, ... ⊢ conclusion
+premise  = formula | (subrule)
+axiom    = ⊢ formula
+```
+
+Parse a library with:
 
 ```rust
-let first = expression.get(0);       // Option<&Item>
-let slice = expression.get(0..2);    // Option<&[Item]>
-let all = expression.as_slice();     // &[Item]
+let library = parse_Rule_Library(rule_text)?;
 ```
 
-Ranges use `start..end` and exclude `end`. `get()` returns `None` when an index or range is invalid.
+Every formula passes through `from_String + check_Formula`, and every rule is checked by `check_Rule`. Arbitrarily nested subrules can be stored in the library.
 
-### Indexing
+## Proof Text and Checking
+
+Text conventions:
+
+- Newlines separate proof lines.
+- `|` separates a body from its citation.
+- English commas separate citation entries.
+- Line numbers start at `1` and must refer to earlier lines.
+- A line without a citation is treated as a premise.
+
+An MP proof:
+
+```text
+p
+p→q
+q | 1,2,MP
+```
+
+Complete checking example:
 
 ```rust
-let first = &expression[0];
-let slice = &expression[0..2];
+use p_Logic::m_Proof::{check_Proof, parse_Rule_Library, Proof};
+
+fn main() -> Result<(), String> {
+    let library = parse_Rule_Library("[MP]\nA, A→B ⊢ B")?;
+    let proof = Proof::from_String("p\np→q\nq | 1,2,MP", &library)?;
+    check_Proof(&proof)?;
+    Ok(())
+}
 ```
 
-Indexing with `[]` follows standard Rust slice behavior and panics when out of bounds. Prefer `get()` when the position is uncertain.
+Checking performs the following steps:
 
-### Appending and Replacing
+1. Resolve previous-line and rule-ID references.
+2. Validate bodies, cited premises, and rule formulas.
+3. Create a fresh binding table for each line and check premises in order.
+4. Require repeated occurrences of a variable to have consistent bindings.
+5. Apply `substitute` to the conclusion pattern and compare it with the body using `==`.
+6. For an empty-premise axiom, establish bindings from the conclusion pattern and body before substitution.
 
-```rust
-let mut expression = Expression::new();
-expression.push(&Item::new_Neg());
-expression.push(&Item::new_Atom(&a));
-expression[0] = Item::new_LeftB();
-```
+Failures are returned through `Result`; proof parsing and checking errors include line numbers.
 
-A range can also be replaced with contents of the same length:
+## Current Limits and Future Work
 
-```rust
-let mut expression = Expression::set(vec![
-    Item::new_Atom(&a),
-    Item::Arrow,
-    Item::new_Atom(&b1),
-]);
+- Subrules are supported by library parsing and `check_Rule`, but not by `check_Proof` application.
+- Derivation-segment citations and Γ contexts are not implemented.
+- Cross-chapter reference visibility is not defined.
+- Controlled theorem-library management and automatic insertion after proof validation are not implemented.
+- Conversion to Polish notation is not implemented.
+- A detailed `first_mismatch` diagnostic interface is not implemented.
 
-expression[0..3].copy_from_slice(&[
-    Item::new_Atom(&b1),
-    Item::Arrow,
-    Item::new_Atom(&a),
-]);
-
-assert_eq!(expression.display(), "B_1→A");
-```
-
-`copy_from_slice()` requires both slices to have the same length and panics otherwise. It does not insert or remove elements.
+Names and behavior may still change during early development.
 
 ## Project Structure
 
 ```text
 p_Logic/
-├── Cargo.toml          # Package metadata and dependencies
-├── Cargo.lock          # Cargo lockfile
+├── Cargo.toml
+├── Cargo.lock
 ├── src/
-│   ├── lib.rs          # Core data types and interfaces
-│   └── main.rs         # Demonstration of the current API
+│   ├── lib.rs          # Modules and core implementation
+│   └── main.rs         # Examples and behavioral assertions
 ├── README.md           # 中文说明
 ├── README.en.md        # English documentation
-└── P_Logic文档.md      # Early project notes
+└── P_Logic文档.md      # Synchronized with the Chinese README
 ```
-
-## Roadmap
-
-The source comments outline the following development directions. None of them are available features yet:
-
-- Parsing strings into `Expression` values.
-- Checking well-formed formulas with `check_Formula()`.
-- Conversion to Polish notation.
-- Proof lines, references, and proof checking.
-
-Interface names and behavior may change during early development.
