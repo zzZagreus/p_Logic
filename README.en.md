@@ -67,11 +67,13 @@ Behavioral verification currently lives primarily in examples and assertions in 
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-pack
-wasm-pack build --target web --out-dir pkg --out-name p_logic
-python -m http.server 8000
+cd frontend
+npm ci
+npm run wasm
+npm run dev
 ```
 
-Open `http://127.0.0.1:8000/frontend/index.html`. Frontend assets in `frontend/assets` include the supplied textbook, 23 exercises, and the rule library. Drafts use sessionStorage; completed proofs and completion marks use localStorage.
+Open `http://127.0.0.1:8000/`. React frontend assets in `frontend/public/assets` include the supplied textbook, 23 exercises, and 24 rules. Drafts use sessionStorage; completed proofs and completion marks use localStorage.
 
 ## Expressions and Formulas
 
@@ -234,6 +236,10 @@ p_Logic/
 ├── src/
 │   ├── lib.rs          # Modules and core implementation
 │   └── main.rs         # Examples and behavioral assertions
+├── frontend/
+│   ├── public/assets/  # Textbook, exercises, and rule library
+│   ├── public/pkg/     # Automatically synchronized WASM files
+│   └── src/            # React frontend source
 ├── README.md           # 中文说明
 ├── README.en.md        # English documentation
 └── P_Logic文档.md      # Synchronized with the Chinese README

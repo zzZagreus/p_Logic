@@ -67,11 +67,13 @@ cargo test --all-targets
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-pack
-wasm-pack build --target web --out-dir pkg --out-name p_logic
-python -m http.server 8000
+cd frontend
+npm ci
+npm run wasm
+npm run dev
 ```
 
-然后访问 `http://127.0.0.1:8000/frontend/index.html`。前端资源位于 `frontend/assets`，包括预置教材、23 道习题和规则库。草稿使用 sessionStorage，完成证明与完成标记使用 localStorage。
+然后访问 `http://127.0.0.1:8000/`。React 前端资源位于 `frontend/public/assets`，包括预置教材、23 道习题和 24 条规则。草稿使用 sessionStorage，完成证明与完成标记使用 localStorage。
 
 ## 表达式与公式
 
@@ -234,6 +236,10 @@ p_Logic/
 ├── src/
 │   ├── lib.rs          # 各模块及核心实现
 │   └── main.rs         # 示例与行为断言
+├── frontend/
+│   ├── public/assets/  # 教材、习题与规则库
+│   ├── public/pkg/     # 自动同步的 WASM 文件
+│   └── src/            # React 前端源码
 ├── README.md           # 中文说明
 ├── README.en.md        # English documentation
 └── P_Logic文档.md      # 与中文 README 同步

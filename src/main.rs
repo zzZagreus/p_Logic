@@ -667,7 +667,7 @@ fn main() -> Result<(), String> {
     println!("Test: subproof cannot expand a premise line: {subrule_Error}");
     assert!(subrule_Error.contains("Subproof Err"));
 
-    let section11_Library = parse_Rule_Library(include_str!("../frontend/assets/rules.txt"))?;
+    let section11_Library = parse_Rule_Library(include_str!("../frontend/public/assets/rules.txt"))?;
     assert_eq!(section11_Library.len(),24);
     for (id,(_,rule)) in &section11_Library{
         check_Rule(rule).map_err(|error| format!("§11 rule [{id}]: {error}"))?;
