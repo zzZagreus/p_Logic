@@ -1,7 +1,7 @@
 {
   "name": "p-logic-frontend",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "wasm": "wasm-pack build .. --target web --out-dir ../pkg --out-name p_logic && node scripts/sync-wasm.mjs",

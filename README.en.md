@@ -6,7 +6,7 @@ P_Logic is a propositional logic kernel written in Rust. It covers the foundatio
 
 > The project is still at an early stage. Proof checking supports axioms, formula-premise rules such as MP, and recursive subproof discharge. Complex backtracking for multiple hypothesis candidates is still under development.
 >
-> Current version: **0.1.0 (not 1.0 yet)**. Next update direction: **visual design**.
+> Current version: **1.0.0**. Next update direction: **visual design**.
 
 ## Development Notes
 
