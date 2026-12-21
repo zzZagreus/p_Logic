@@ -1,3 +1,5 @@
+**[打开 P_Logic 练习页面](https://zzzagreus.github.io/p_Logic/)**
+
 <video src="docs/assets/P_Logic-intro.mp4" controls width="800" preload="metadata"></video>
 
 # P_Logic
