@@ -1,3 +1,5 @@
+<video src="docs/assets/P_Logic-intro.mp4" controls width="800" preload="metadata"></video>
+
 # P_Logic
 
 **[English](README.en.md) | 简体中文**
