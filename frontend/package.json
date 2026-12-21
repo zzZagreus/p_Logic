@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "wasm": "wasm-pack build .. --target web --out-dir ../pkg --out-name p_logic && node scripts/sync-wasm.mjs",
+    "wasm": "wasm-pack build .. --target web --out-dir pkg --out-name p_logic && node scripts/sync-wasm.mjs",
     "dev": "node scripts/sync-wasm.mjs && vite",
     "build": "node scripts/sync-wasm.mjs && tsc -b && vite build",
     "lint": "eslint .",
