@@ -124,24 +124,75 @@ C(¬p)
 AB
 ```
 
-## Parts
+## 核心设计：用 Parts 统一 WFF、Rule 与 Proof
 
-`Part` 是递归枚举：
+`Parts` 是项目共用的**有序递归容器**。它只描述“一个叶子，或另一组 Parts”，不包含公式文法：
 
 ```text
-Part_as_Item(Item)
-Part_as_Parts(Parts)
+Part_as_Item(Item)   —— 叶子：Atom、¬、→ 等符号
+Part_as_Parts(Parts) —— 节点：一组新的 Parts
 ```
 
-主要操作包括：
+统一结构的好处是：公式树、规则模式和证明行不必各自发明一套树类型。具体读写、匹配和替换操作可在后续文档展开，这里只看结构。
 
-- `new / len / push / extend`
-- 泛型只读 `get` 与 `Index`
-- `expand`：返回完全展开的新结构，不修改原结构
-- `count_layer / part_layers`
-- `zip(start, end)`：以半开区间选择至少两个直接成员，返回压缩后的新 `Parts`
-- `shallow_match`：只比较当前层骨架
-- `deep_match`：递归比较整树骨架，Atom 不看字母和下标，不做变量绑定
+### 一个 WFF 就是一棵 Parts
+
+```text
+公式：A→(B→A)
+
+Parts
+├── Part_as_Item(Atom(A))
+├── Part_as_Item(Arrow)
+└── Part_as_Parts(Parts)
+    ├── Part_as_Item(Atom(B))
+    ├── Part_as_Item(Arrow)
+    └── Part_as_Item(Atom(A))
+```
+
+`Expression` 保存线性表面形式；通过 `check_Formula` 后，`Formula` 同时保存线性形式与这棵树。
+
+### 一个 Rule 仍然是 Parts
+
+以 MP 为例：
+
+```text
+A→B, A ⊢ B
+```
+
+它按约定摆成“前提盒 + 结论”：
+
+```text
+Parts
+├── Part_as_Parts(前提盒 Parts)
+│   ├── Part_as_Parts(A→B 的 Parts)
+│   └── Part_as_Parts(A 的 Parts)
+└── Part_as_Parts(B 的 Parts)
+```
+
+子规则只是把某个前提继续替换为同形的“前提盒 + 结论”，因此可以递归嵌套。模式只记录被收束的假设，Γ 不需要另造结构。
+
+### 一个 Proof 还是 Parts
+
+证明是若干行的有序序列；每行是“正文 + 引用”。例如：
+
+```text
+p→q
+p
+q | 1,2,MP
+```
+
+结构上是：
+
+```text
+Proof Parts
+├── Part_as_Parts(Line 1：正文 p→q + 空引用)
+├── Part_as_Parts(Line 2：正文 p + 空引用)
+└── Part_as_Parts(Line 3：正文 q + 引用 Parts[前提序列, MP 规则])
+```
+
+其中正文是已验证公式的 Parts，前提序列仍由公式树组成，终结规则也是 Parts。
+
+**统一的是承载结构，不是取消文法边界。**`check_Formula`、`check_Rule`、`check_Proof` 仍分别负责公式、规则和推导的合法性；`Parts` 本身不需要知道它们各自的文法。
 
 ## 规则库
 

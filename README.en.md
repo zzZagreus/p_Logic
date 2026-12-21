@@ -124,24 +124,75 @@ C(¬p)
 AB
 ```
 
-## Parts
+## Core Design: One Parts Structure for WFFs, Rules, and Proofs
 
-`Part` is a recursive enum:
+`Parts` is the project's shared **ordered recursive container**. It describes only leaves and nested groups, without knowing formula grammar:
 
 ```text
-Part_as_Item(Item)
-Part_as_Parts(Parts)
+Part_as_Item(Item)   —— a leaf: Atom, ¬, →, and other symbols
+Part_as_Parts(Parts) —— a node containing another Parts sequence
 ```
 
-Main operations include:
+This lets formula trees, rule patterns, and proof lines share one tree representation instead of inventing separate tree types. Detailed operations can be covered later; this section focuses only on shape.
 
-- `new / len / push / extend`
-- Generic checked `get` and read-only `Index`
-- `expand`, returning a fully flattened new structure without mutating the source
-- `count_layer / part_layers`
-- `zip(start, end)`, selecting at least two direct members in a half-open range and returning a new `Parts`
-- `shallow_match` for the current-level skeleton
-- `deep_match` for recursive whole-tree skeletons; Atom letters and subscripts are ignored, and no variable binding is performed
+### A WFF is a Parts tree
+
+```text
+Formula: A→(B→A)
+
+Parts
+├── Part_as_Item(Atom(A))
+├── Part_as_Item(Arrow)
+└── Part_as_Parts(Parts)
+    ├── Part_as_Item(Atom(B))
+    ├── Part_as_Item(Arrow)
+    └── Part_as_Item(Atom(A))
+```
+
+`Expression` stores the linear surface form. After `check_Formula`, `Formula` stores both the linear form and this tree.
+
+### A Rule is still Parts
+
+Consider MP:
+
+```text
+A→B, A ⊢ B
+```
+
+It is arranged as a premise box plus a conclusion:
+
+```text
+Parts
+├── Part_as_Parts(premise-box Parts)
+│   ├── Part_as_Parts(Parts for A→B)
+│   └── Part_as_Parts(Parts for A)
+└── Part_as_Parts(Parts for B)
+```
+
+A subrule simply replaces a premise with another nested premise-box/conclusion pair, so the same representation recurses naturally. Only discharged hypotheses appear in the pattern; Γ needs no separate structure.
+
+### A Proof is Parts too
+
+A proof is an ordered sequence of lines, each containing a body and a citation:
+
+```text
+p→q
+p
+q | 1,2,MP
+```
+
+Structurally:
+
+```text
+Proof Parts
+├── Part_as_Parts(Line 1: body p→q + empty citation)
+├── Part_as_Parts(Line 2: body p + empty citation)
+└── Part_as_Parts(Line 3: body q + citation Parts[premise sequence, MP rule])
+```
+
+Bodies are Parts of validated formulas, the premise sequence contains formula trees, and the terminal rule is also Parts.
+
+**The representation is unified; grammar boundaries remain.** `check_Formula`, `check_Rule`, and `check_Proof` still validate formulas, rules, and derivations separately. `Parts` itself knows none of their grammars.
 
 ## Rule Library
 
