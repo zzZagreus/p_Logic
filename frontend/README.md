@@ -20,6 +20,8 @@ npm run dev
 - `public/assets/`：教材 PDF、23 道习题和 24 条规则。
 - 草稿存入 sessionStorage；完成证明和完成标记存入 localStorage。
 - 支持中英文切换；正文按 Enter 进入引用，再按 Enter 新建下一行。
+- 可用定理逐行排列，显示编号与公式内容，支持按编号或公式搜索，并可临时隐藏。
+- 正文按 Tab 插入两个空格；空行按 Delete/Backspace 删除该行并回到上一行末尾。
 - 可用定理逐行排列，并可临时隐藏。
 
 ## 验证

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, BookOpen, Check, CheckCircle2, CircleAlert, Maximize2, Minimize2, Plus, Trash2 } from 'lucide-react'
-import { emptyProof, rules, type Exercise, type ProofLine } from '../data/exercises'
+import { emptyProof, loadRuleEntries, type Exercise, type ProofLine, type RuleEntry } from '../data/exercises'
 import { t, type Language } from '../lib/i18n'
 import { checkProofKernel } from '../lib/kernel'
 
@@ -27,6 +27,8 @@ export function ProofPad({ language, exercise, initialRows, fullscreen, kernelRe
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
   const [checks, setChecks] = useState<CheckedLine[]>([])
   const [showRules, setShowRules] = useState(true)
+  const [ruleEntries, setRuleEntries] = useState<RuleEntry[]>([])
+  const [ruleQuery, setRuleQuery] = useState('')
   const root = useRef<HTMLElement>(null)
   const lastActiveIndex = useRef(0)
 
@@ -36,6 +38,13 @@ export function ProofPad({ language, exercise, initialRows, fullscreen, kernelRe
     setActiveIndex(null)
   }, [exercise.id])
   useEffect(() => onDraftChange(rows), [rows])
+  useEffect(() => {
+    let cancelled = false
+    loadRuleEntries()
+      .then((entries) => { if (!cancelled) setRuleEntries(entries) })
+      .catch((error) => notify(error.message || String(error)))
+    return () => { cancelled = true }
+  }, [])
 
   function collectProof() {
     const lines: string[] = []
@@ -81,8 +90,12 @@ export function ProofPad({ language, exercise, initialRows, fullscreen, kernelRe
     setChecks((current) => current.map((result, rowIndex) => rowIndex === index ? { status: 'editing' } : result))
   }
 
-  function focusLine(index: number, field: 'formula' | 'citation' = 'formula') {
-    window.setTimeout(() => root.current?.querySelector<HTMLInputElement>(`[data-line="${index}"][data-field="${field}"]`)?.focus(), 0)
+  function focusLine(index: number, field: 'formula' | 'citation' = 'formula', atEnd = false) {
+    window.setTimeout(() => {
+      const input = root.current?.querySelector<HTMLInputElement>(`[data-line="${index}"][data-field="${field}"]`)
+      input?.focus()
+      if (atEnd) input?.setSelectionRange(input.value.length, input.value.length)
+    }, 0)
   }
 
   function addLine(after = rows.length - 1) {
@@ -103,6 +116,29 @@ export function ProofPad({ language, exercise, initialRows, fullscreen, kernelRe
     }
     setRows((current) => current.filter((_, rowIndex) => rowIndex !== index))
     setActiveIndex(null)
+  }
+
+  function handleFormulaKeyDown(event: React.KeyboardEvent<HTMLInputElement>, index: number) {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Tab') {
+      event.preventDefault()
+      const target = event.currentTarget
+      const start = target.selectionStart ?? rows[index].formula.length
+      const end = target.selectionEnd ?? start
+      updateLine(index, 'formula', `${rows[index].formula.slice(0, start)}  ${rows[index].formula.slice(end)}`)
+      window.setTimeout(() => { target.selectionStart = target.selectionEnd = start + 2 }, 0)
+      return
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      focusLine(index, 'citation')
+      return
+    }
+    if ((event.key === 'Backspace' || event.key === 'Delete') && !rows[index].formula.trim()) {
+      event.preventDefault()
+      removeLine(index)
+      focusLine(Math.max(0, index - 1), 'formula', true)
+    }
   }
 
   function insertRule(rule: string) {
@@ -140,6 +176,9 @@ export function ProofPad({ language, exercise, initialRows, fullscreen, kernelRe
     notify(t(language, 'errorFound'))
   }
 
+  const normalizedQuery = ruleQuery.trim().toLowerCase()
+  const filteredRules = ruleEntries.filter((entry) => `${entry.id} ${entry.text}`.toLowerCase().includes(normalizedQuery))
+
   return (
     <section className="proof-pad" ref={root} aria-label={`Proof pad: ${exercise.id}`}>
       <header className="pad-topbar">
@@ -166,7 +205,7 @@ export function ProofPad({ language, exercise, initialRows, fullscreen, kernelRe
                       {result.status === 'valid' && <CheckCircle2 className="line-valid" size={13} />}
                       {result.status === 'error' && <CircleAlert className="line-error" size={13} />}
                     </div>
-                    <div className="formula-field"><input data-line={index} data-field="formula" value={row.formula} onChange={(event) => updateLine(index, 'formula', event.target.value)} onFocus={() => { lastActiveIndex.current = index; setActiveIndex(index) }} onBlur={() => setActiveIndex(null)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); focusLine(index, 'citation') } }} placeholder={t(language, 'formulaPlaceholder')} aria-label={`${language === 'zh' ? '第' : 'Line'} ${index + 1}${language === 'zh' ? ' 行公式' : ' formula'}`} /></div>
+                    <div className="formula-field"><input data-line={index} data-field="formula" value={row.formula} onChange={(event) => updateLine(index, 'formula', event.target.value)} onFocus={() => { lastActiveIndex.current = index; setActiveIndex(index) }} onBlur={() => setActiveIndex(null)} onKeyDown={(event) => handleFormulaKeyDown(event, index)} placeholder={t(language, 'formulaPlaceholder')} aria-label={`${language === 'zh' ? '第' : 'Line'} ${index + 1}${language === 'zh' ? ' 行公式' : ' formula'}`} /></div>
                     <div className="citation-field"><input data-line={index} data-field="citation" value={row.citation} onChange={(event) => updateLine(index, 'citation', event.target.value)} onFocus={() => { lastActiveIndex.current = index; setActiveIndex(index) }} onBlur={() => setActiveIndex(null)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addLine(index) } }} placeholder={t(language, 'citationPlaceholder')} aria-label={`${language === 'zh' ? '第' : 'Line'} ${index + 1}${language === 'zh' ? ' 行引用' : ' citation'}`} /></div>
                     <button className="delete-line" onClick={() => removeLine(index)} aria-label={`${language === 'zh' ? '删除第' : 'Delete line'} ${index + 1}${language === 'zh' ? ' 行' : ''}`}><Trash2 size={14} /></button>
                   </div>
@@ -182,7 +221,12 @@ export function ProofPad({ language, exercise, initialRows, fullscreen, kernelRe
               <h2>{t(language, 'availableRules')}<span>{t(language, 'clickToInsert')}</span></h2>
               <button className="button secondary rules-toggle" onClick={() => setShowRules((value) => !value)}>{t(language, showRules ? 'hideRules' : 'showRules')}</button>
             </div>
-            {showRules && <div className="rule-list">{rules.map((rule) => <button key={rule} onClick={() => insertRule(rule)}>{rule}</button>)}</div>}
+            {showRules && <>
+              <input className="rule-search" type="search" value={ruleQuery} onChange={(event) => setRuleQuery(event.target.value)} placeholder={t(language, 'searchRules')} aria-label={t(language, 'searchRules')} />
+              {ruleEntries.length === 0 && normalizedQuery === '' && <p className="rule-empty">{t(language, 'ruleLoading')}</p>}
+              {filteredRules.length === 0 && normalizedQuery !== '' && <p className="rule-empty">{t(language, 'noRulesFound')}</p>}
+              <div className="rule-list">{filteredRules.map((entry) => <button key={entry.id} title={entry.text} onClick={() => insertRule(entry.id)}><strong>{entry.id}</strong><span>{entry.text}</span></button>)}</div>
+            </>}
           </div>
         </div>
         <footer className="check-dock">
